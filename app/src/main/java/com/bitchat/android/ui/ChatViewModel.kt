@@ -773,6 +773,7 @@ class ChatViewModel(
         peerOrConversationID: String
     ): com.bitchat.android.services.DeletedPrivateConversation? {
         val canonicalID = ContactDirectory.canonicalConversationId(peerOrConversationID)
+        com.bitchat.android.service.MeshServiceHolder.meshService?.nearbyFiles?.cancelConversation(canonicalID)
         val wasPinned = conversationListPreferences.isPinned(canonicalID)
         val wasMuted = conversationListPreferences.isMuted(canonicalID)
         val draft = conversationListPreferences.draftFor(canonicalID)
@@ -1535,6 +1536,7 @@ class ChatViewModel(
         // A pending one-shot downgrade confirmation must not survive panic or
         // become actionable against the fresh post-wipe identity.
         mediaSendingManager.clearPendingPrivateMediaConsent()
+        com.bitchat.android.service.MeshServiceHolder.meshService?.nearbyFiles?.deactivate()
 
         // Stop all message admission before wiping storage. The AppStateStore gate also rejects
         // any transport callback already in flight until the fresh identity is ready.

@@ -268,6 +268,7 @@ class PrivateChatManager(
         val fingerprint = fingerprintManager.getFingerprintForPeer(peerID)
         if (fingerprint != null) {
             dataManager.addBlockedUser(fingerprint)
+            com.bitchat.android.service.MeshServiceHolder.meshService?.nearbyFiles?.cancelConversation(fingerprint)
 
             val peerNickname = getPeerNickname(peerID, meshService)
             val systemMessage = BitchatMessage(

@@ -49,6 +49,9 @@ data class PeerCapabilities(val rawValue: Long) : Parcelable {
         /** Capabilities implemented by this Android build. */
         val LOCAL_SUPPORTED = PRIVATE_MEDIA
 
+        val NEARBY_FILE = PeerCapabilities(1L shl 11)
+        val PHONE_BLE_SUPPORTED = PeerCapabilities(LOCAL_SUPPORTED.rawValue or NEARBY_FILE.rawValue)
+
         /**
          * Decode the low 64 bits and ignore any future extension bytes, which
          * is the same forward-compatible behavior used by iOS.

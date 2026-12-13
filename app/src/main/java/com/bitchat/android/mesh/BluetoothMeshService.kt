@@ -66,13 +66,16 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
             store = authenticatedPeerStateStore,
             localStateProvider = {
                 AuthenticatedPeerState(
-                    PeerCapabilities.LOCAL_SUPPORTED,
+                    PeerCapabilities.PHONE_BLE_SUPPORTED,
                     requireNotNull(encryptionService.getSigningPublicKey())
                 )
             },
             applyAuthenticatedState = peerManager::applyAuthenticatedPeerState,
             sendState = ::sendAuthenticatedPeerState,
-            onResolution = { peerID -> delegate?.didResolvePrivateMediaPolicy(peerID) }
+            onResolution = { peerID ->
+                nearbyFiles.refreshPeer(peerID)
+                delegate?.didResolvePrivateMediaPolicy(peerID)
+            }
         )
     }
     private val privateMediaSecurity by lazy { PrivateMediaSecurityController(
@@ -275,6 +278,7 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
             }
             override fun onPeerRemoved(peerID: String) {
                 authenticatedPeerState.clear(peerID)
+                nearbyFiles.refreshPeer(peerID)
                 try { gossipSyncManager.removeAnnouncementForPeer(peerID) } catch (_: Exception) { }
                 // Remove from mesh graph topology to prevent routing through stale peers
                 try { com.bitchat.android.services.meshgraph.MeshGraphService.getInstance().removePeer(peerID) } catch (_: Exception) { }
@@ -461,6 +465,10 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
                     Log.e(TAG, "Failed to process handshake message from $peerID: ${e.message}")
                     null
                 }
+            }
+
+            override fun onNearbyFileControl(peerID: String, data: ByteArray, session: com.bitchat.android.noise.AuthenticatedNoiseSession) {
+                if (nearbySession(peerID) == session) nearbyFiles.receive(peerID, session, data)
             }
 
             override fun onAuthenticatedPeerStateReceived(
@@ -763,6 +771,7 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
         
         if (connectionManager.startServices()) {
             isActive = true
+            nearbyFiles.activate()
             TransportBridgeService.register("BLE", this)
             
             // Start periodic syncs
@@ -786,6 +795,7 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
     private fun pauseServicesForTransportDisable() {
         Log.i(TAG, "Disabling BLE mesh transport")
         isActive = false
+        nearbyFiles.deactivate()
         com.bitchat.android.service.MeshServiceHolder.stopSharedGossip("BLE")
         TransportBridgeService.unregister("BLE")
         try { com.bitchat.android.services.AppStateStore.clearTransportPeers("BLE") } catch (_: Exception) { }
@@ -798,6 +808,7 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
      * Stop all mesh services
      */
     fun stopServices() {
+        nearbyFiles.deactivate()
         if (!isActive) {
             Log.w(TAG, "Mesh service not active, ignoring stop request")
             return
@@ -866,15 +877,34 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
         }
     }
 
-    /**
-     * Send a file over mesh as a broadcast MESSAGE (public mesh timeline/channels).
-     */
+    private fun nearbySession(peerID: String): com.bitchat.android.noise.AuthenticatedNoiseSession? {
+        if (!isActive || com.bitchat.android.service.MeshServiceHolder.meshService !== this) return null
+        val session = encryptionService.getAuthenticatedSession(peerID) ?: return null
+        val fingerprint = com.bitchat.android.services.ContactIdentityResolver.fingerprintHex(session.remoteStaticKey)
+        if (peerID != fingerprint.take(16) || context.getSharedPreferences("bitchat_prefs", Context.MODE_PRIVATE)
+                .getStringSet("blocked_users", emptySet())?.contains(fingerprint) == true) return null
+        val proof = authenticatedPeerState.status(peerID, session) as? AuthenticatedPeerStateStatus.Proven
+        return session.takeIf { proof?.state?.capabilities?.contains(PeerCapabilities.NEARBY_FILE) == true }
+    }
+
+    internal val nearbyFiles: com.bitchat.android.nearbyfile.NearbyFiles by lazy {
+        com.bitchat.android.nearbyfile.NearbyFiles(context.applicationContext, ::nearbySession) { peer, expected, bytes ->
+            if (nearbySession(peer) != expected) false
+            else sendSessionPayload(peer, NoisePayload(NoisePayloadType.NEARBY_FILE_CONTROL, bytes), expected)
+        }
+    }
+
     private fun sendAuthenticatedPeerState(
         peerID: String,
         state: AuthenticatedPeerState,
         authenticatedSession: com.bitchat.android.noise.AuthenticatedNoiseSession
     ): Boolean {
-        val plaintext = NoisePayload(NoisePayloadType.PEER_STATE, state.encode()).encode()
+        return sendSessionPayload(peerID, NoisePayload(NoisePayloadType.PEER_STATE, state.encode()), authenticatedSession)
+    }
+
+    private fun sendSessionPayload(peerID: String, payload: NoisePayload,
+                                   authenticatedSession: com.bitchat.android.noise.AuthenticatedNoiseSession): Boolean {
+        val plaintext = payload.encode()
         val ciphertext = securityManager.encryptForPeer(
             plaintext,
             peerID,
@@ -891,10 +921,11 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
         )
         val signed = signPacketBeforeBroadcast(packet)
         if (signed.signature?.size != 64) return false
-        broadcastRoutedPacket(RoutedPacket(signed))
-        return true
+        val admitted = broadcastRoutedPacket(RoutedPacket(signed))
+        return if (payload.type == NoisePayloadType.NEARBY_FILE_CONTROL) admitted else true
     }
 
+    /** Send a file to the public mesh timeline or channel. */
     fun sendFileBroadcast(file: com.bitchat.android.model.BitchatFilePacket) {
         try {
             val payload = file.encode()
@@ -1590,6 +1621,7 @@ class BluetoothMeshService(private val context: Context) : TransportBridgeServic
      * Clear all internal mesh service data (for panic mode)
      */
     fun clearAllInternalData() {
+        nearbyFiles.deactivate()
         Log.w(TAG, "Clearing all mesh service internal data")
         try {
             // Stop services to cease broadcasting old ID immediately

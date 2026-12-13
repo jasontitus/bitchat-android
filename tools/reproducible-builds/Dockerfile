@@ -48,7 +48,7 @@ RUN source /tmp/TOOLCHAIN.env \
         "/tmp/${ANDROID_PLATFORM_ARCHIVE}" \
         "/tmp/${ANDROID_PLATFORM_TOOLS_ARCHIVE}"
 
-ENV PATH=/opt/android-sdk/build-tools/37.0.0:${PATH}
+ENV PATH=/opt/go/bin:/opt/android-sdk/build-tools/37.0.0:${PATH}
 
 ENV TZ=UTC
 ENV LC_ALL=C.UTF-8

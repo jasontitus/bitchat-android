@@ -103,3 +103,28 @@ and public GitHub/Google Play verification procedures.
 ```
 
 Note that BLE mesh behavior is difficult to emulate; protocol and session logic is covered by unit tests, while radio-level behavior needs real devices.
+
+### Nearby file exchange with BitChat for iOS
+
+See the [protocol, device checklist and security review](docs/nearby-file-exchange.md).
+
+Build with JDK 21, Go 1.26.12, Android SDK 37, and NDK 28.2.13676358. Place the
+matching LocalSwarm source tree at `../localswarm`. Its Go mobile package must
+provide `StartReceiveSingleFile`. Gradle compiles the Android binding for all
+four ABIs and uses the DNS-SD implementation from that same checkout.
+
+Open a private chat with a nearby peer running a compatible BitChat build.
+With both devices on the same local Wi-Fi network and Bluetooth enabled, use
+**Send nearby file** to choose a file. The recipient can accept or decline in
+the conversation. After verification, **Save file** opens the device's document
+picker. Local network permission may be requested on either device.
+
+The paired engine is private. For trusted CI runners, configure
+`LOCALSWARM_READ_TOKEN` as a repository secret with read access only to that
+repository. Set `LOCALSWARM_REPOSITORY` to the engine repository in
+`owner/repository` format. The workflows pin revision
+`252deafa11c17bad28e8d0d3884e803bdec0b1bb`. The Linux staging script checks the exact engine source digest
+and Go and NDK downloads. The container build also needs the matching sibling
+checkout and host tools curl, tar, unzip, git and sha256sum. Keep private source
+and build artifacts off untrusted PR runners. Forks without access cannot build
+the phone app.

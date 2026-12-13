@@ -31,6 +31,26 @@ jobs:
       - name: Set up and validate Gradle
         uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
 
+      - name: Check out paired LocalSwarm sources
+        env:
+          GH_TOKEN: ${{ secrets.LOCALSWARM_READ_TOKEN }}
+          SWARM_REPOSITORY: ${{ vars.LOCALSWARM_REPOSITORY }}
+          SWARM_REF: 252deafa11c17bad28e8d0d3884e803bdec0b1bb
+        run: |
+          [[ "$SWARM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && test -n "$GH_TOKEN" || { echo "Configure LocalSwarm repository and read access"; exit 1; }
+          git -c credential.helper='!gh auth git-credential' clone --no-checkout "https://github.com/$SWARM_REPOSITORY.git" ../localswarm
+          git -C ../localswarm checkout --detach "$SWARM_REF"
+
+      - name: Prepare LocalSwarm toolchain
+        run: |
+          native="$(mktemp -d)"
+          bash tools/localswarm/stage-linux.sh "$native"
+          echo "$native/go/bin" >> "$GITHUB_PATH"
+          mkdir -p "$ANDROID_HOME/ndk"
+          if [ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]; then
+            ln -s "$native/ndk/android-ndk-r28c" "$ANDROID_HOME/ndk/28.2.13676358"
+          fi
+
       - name: Verify native library inputs
         run: tools/arti-build/verify-checksums.sh
 
@@ -74,6 +94,26 @@ jobs:
       - name: Set up and validate Gradle
         uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
 
+      - name: Check out paired LocalSwarm sources
+        env:
+          GH_TOKEN: ${{ secrets.LOCALSWARM_READ_TOKEN }}
+          SWARM_REPOSITORY: ${{ vars.LOCALSWARM_REPOSITORY }}
+          SWARM_REF: 252deafa11c17bad28e8d0d3884e803bdec0b1bb
+        run: |
+          [[ "$SWARM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && test -n "$GH_TOKEN" || { echo "Configure LocalSwarm repository and read access"; exit 1; }
+          git -c credential.helper='!gh auth git-credential' clone --no-checkout "https://github.com/$SWARM_REPOSITORY.git" ../localswarm
+          git -C ../localswarm checkout --detach "$SWARM_REF"
+
+      - name: Prepare LocalSwarm toolchain
+        run: |
+          native="$(mktemp -d)"
+          bash tools/localswarm/stage-linux.sh "$native"
+          echo "$native/go/bin" >> "$GITHUB_PATH"
+          mkdir -p "$ANDROID_HOME/ndk"
+          if [ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]; then
+            ln -s "$native/ndk/android-ndk-r28c" "$ANDROID_HOME/ndk/28.2.13676358"
+          fi
+
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
@@ -106,6 +146,16 @@ jobs:
         uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
         with:
           cache-disabled: true
+
+      - name: Check out paired LocalSwarm sources
+        env:
+          GH_TOKEN: ${{ secrets.LOCALSWARM_READ_TOKEN }}
+          SWARM_REPOSITORY: ${{ vars.LOCALSWARM_REPOSITORY }}
+          SWARM_REF: 252deafa11c17bad28e8d0d3884e803bdec0b1bb
+        run: |
+          [[ "$SWARM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && test -n "$GH_TOKEN" || { echo "Configure LocalSwarm repository and read access"; exit 1; }
+          git -c credential.helper='!gh auth git-credential' clone --no-checkout "https://github.com/$SWARM_REPOSITORY.git" ../localswarm
+          git -C ../localswarm checkout --detach "$SWARM_REF"
 
       - name: Build canonical unsigned release
         run: tools/reproducible-builds/build-in-container.sh "$RUNNER_TEMP/release-${{ matrix.replica }}"

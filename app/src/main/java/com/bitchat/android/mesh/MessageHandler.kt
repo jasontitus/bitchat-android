@@ -163,6 +163,11 @@ class MessageHandler(private val myPeerID: String, private val appContext: andro
                     )
                 }
 
+                com.bitchat.android.model.NoisePayloadType.NEARBY_FILE_CONTROL -> {
+                    if (noisePayload.data.size in 18..442) {
+                        delegate?.onNearbyFileControl(peerID, noisePayload.data, decryption.authenticatedSession)
+                    }
+                }
                 com.bitchat.android.model.NoisePayloadType.PEER_STATE -> {
                     val authenticatedState = AuthenticatedPeerState.decode(noisePayload.data)
                     if (authenticatedState == null) {
@@ -734,6 +739,8 @@ interface MessageHandlerDelegate {
     fun initiateNoiseHandshake(peerID: String)
     fun removeNoiseSession(peerID: String) {}
     fun processNoiseHandshakeMessage(payload: ByteArray, peerID: String): ByteArray?
+    fun onNearbyFileControl(peerID: String, data: ByteArray,
+                            session: com.bitchat.android.noise.AuthenticatedNoiseSession) {}
     fun onAuthenticatedPeerStateReceived(
         peerID: String,
         state: AuthenticatedPeerState,

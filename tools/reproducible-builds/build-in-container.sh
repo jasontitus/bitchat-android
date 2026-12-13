@@ -33,7 +33,9 @@ fi
 
 mkdir -p "$PROJECT_ROOT/.reproducible-build"
 staging_root="$(mktemp -d "$PROJECT_ROOT/.reproducible-build/source.XXXXXX")"
+native_root="$(mktemp -d)"
 cleanup() {
+  rm -rf -- "$native_root"
   rm -rf -- "$staging_root"
 }
 trap cleanup EXIT
@@ -44,6 +46,8 @@ trap cleanup EXIT
 git -C "$PROJECT_ROOT" archive --format=tar "$source_commit" |
   tar -xf - -C "$staging_root"
 cp "$CONTAINER_LOCAL_PROPERTIES" "$staging_root/local.properties"
+
+bash "$staging_root/tools/localswarm/stage-linux.sh" "$native_root" "$PROJECT_ROOT/../localswarm"
 
 gradle_home="$PROJECT_ROOT/.reproducible-build/$GRADLE_HOME_NAME"
 mkdir -p "$gradle_home"
@@ -67,6 +71,9 @@ docker run \
   --env BITCHAT_SOURCE_TREE_VERIFIED=1 \
   --env HOME=/tmp/build-home \
   --env SOURCE_DATE_EPOCH="$source_date_epoch" \
+  --volume "$native_root/localswarm:/localswarm:ro" \
+  --volume "$native_root/go:/opt/go:ro" \
+  --volume "$native_root/ndk/android-ndk-r28c:/opt/android-sdk/ndk/28.2.13676358:ro" \
   --volume "$staging_root:/workspace" \
   --volume "$gradle_home:/gradle-home" \
   --volume "$OUTPUT_DIR:/output" \

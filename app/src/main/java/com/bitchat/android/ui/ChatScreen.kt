@@ -85,6 +85,10 @@ fun ChatScreen(viewModel: ChatViewModel) {
     val showSecurityVerificationSheet by viewModel.showSecurityVerificationSheet.collectAsStateWithLifecycle()
     val legacyPrivateMediaConsent by viewModel.legacyPrivateMediaConsent.collectAsStateWithLifecycle()
 
+    com.bitchat.android.nearbyfile.NearbyFileInvitation(
+        privateChatSheetPeer ?: selectedPrivatePeer, peerNicknames, viewModel::showPrivateChatSheet
+    )
+
     var messageText by remember { mutableStateOf(TextFieldValue("")) }
     var showLocationChannelsSheet by remember { mutableStateOf(false) }
     var showLocationNotesSheet by remember { mutableStateOf(false) }
@@ -728,6 +732,7 @@ fun ChatInputSection(
                 HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
             }
         }
+        selectedPrivatePeer?.let { com.bitchat.android.nearbyfile.NearbyFileControls(it) }
         MessageInput(
             value = messageText,
             onValueChange = onMessageTextChange,

@@ -146,7 +146,35 @@ kotlin {
     }
 }
 
+// The phone app consumes the same Go engine and DNS-SD implementation as LocalSwarm Android.
+val swarmRoot = rootProject.layout.projectDirectory.dir("../localswarm")
+val swarmAar = layout.buildDirectory.file("localswarm/localswarm.aar")
+val swarmSdk = androidComponents.sdkComponents.sdkDirectory
+val buildSwarm = tasks.register<Exec>("buildLocalSwarm") {
+    val script = rootProject.file("tools/localswarm/build-binding.sh")
+    inputs.file(script)
+    inputs.dir(swarmRoot.dir("peer-go"))
+    outputs.file(swarmAar)
+    commandLine("bash", script, swarmAar.get().asFile, swarmRoot.asFile)
+    doFirst {
+        environment("ANDROID_HOME", swarmSdk.get().asFile.absolutePath)
+        environment("ANDROID_NDK_HOME", swarmSdk.get().asFile.resolve("ndk/28.2.13676358").absolutePath)
+    }
+}
+val copySwarmNsd = tasks.register<Sync>("copyLocalSwarmNsd") {
+    from(swarmRoot.file("android/app/src/main/java/com/localswarm/app/SwarmNsd.kt"))
+    into(layout.buildDirectory.dir("generated/localswarm/nsd"))
+}
+android.sourceSets.getByName("main").kotlin.directories.add("build/generated/localswarm/nsd")
+val copySwarmNotices = tasks.register<Sync>("copyLocalSwarmNotices") {
+    from(swarmRoot.file("LICENSE"), swarmRoot.file("NOTICE"))
+    into(layout.buildDirectory.dir("generated/localswarm/assets/third_party/LocalSwarm"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/localswarm/assets").get().asFile)
+tasks.named("preBuild") { dependsOn(copySwarmNsd, copySwarmNotices, buildSwarm) }
+
 dependencies {
+    implementation(files(swarmAar).builtBy(buildSwarm))
     // Core Android dependencies
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

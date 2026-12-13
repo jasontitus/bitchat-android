@@ -52,6 +52,16 @@ jobs:
         with:
           cache-disabled: true
 
+      - name: Check out paired LocalSwarm sources
+        env:
+          GH_TOKEN: ${{ secrets.LOCALSWARM_READ_TOKEN }}
+          SWARM_REPOSITORY: ${{ vars.LOCALSWARM_REPOSITORY }}
+          SWARM_REF: 252deafa11c17bad28e8d0d3884e803bdec0b1bb
+        run: |
+          [[ "$SWARM_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && test -n "$GH_TOKEN" || { echo "Configure LocalSwarm repository and read access"; exit 1; }
+          git -c credential.helper='!gh auth git-credential' clone --no-checkout "https://github.com/$SWARM_REPOSITORY.git" ../localswarm
+          git -C ../localswarm checkout --detach "$SWARM_REF"
+
       - name: Build canonical unsigned APKs and AAB
         run: tools/reproducible-builds/build-in-container.sh "$RUNNER_TEMP/release-${{ matrix.replica }}"
 
